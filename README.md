@@ -46,22 +46,20 @@ cargo run --features cli -- --help
 
 ## Usage
 
-Execute the `badgemagic` tool and pass the file name of your configuration file alongside the mode of transport (USB or Bluetooth Low Energy).
-Depending on how you installed the tool:
+Pass the configuration file and the required `--transport` option. These examples use USB:
 
 ```sh
 # Downloaded from release page
-./badgemagic config.toml
+./badgemagic --transport usb config.toml
 
 # Installed with cargo install
-badgemagic config.toml
+badgemagic --transport usb config.toml
 
 # Run from git repository
-cargo run --features cli -- config.toml
+cargo run --features cli -- --transport usb config.toml
 ```
 
-The above command will read your configuration from a file named `config.toml` in the current directory.
-The transport mode can be either `--transport usb` or `--transport ble` for transferring the message via Bluetooth Low Energy.
+Each command reads `config.toml` from the current directory. Use `--transport ble` for Bluetooth Low Energy.
 Usage of BLE on macOS requires special permissions, which is explained in more detail [here](https://github.com/deviceplug/btleplug#macos).
 
 ## Configuration
