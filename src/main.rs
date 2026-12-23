@@ -13,7 +13,7 @@ use badgemagic::{
 use base64::Engine;
 use clap::{Parser, ValueEnum};
 use embedded_graphics::{
-    geometry::Point,
+    geometry::{Dimensions, Point},
     image::{Image, ImageRawLE},
     pixelcolor::BinaryColor,
     text::Text,
@@ -176,12 +176,7 @@ fn generate_payload(args: &mut Args) -> Result<PayloadBuffer> {
         style = style.speed(message.speed).mode(message.mode);
         match message.content {
             Content::Text { text } => {
-                let text = Text::new(
-                    &text,
-                    Point::new(0, 8),
-                    U8g2TextStyle::new(u8g2_font_lucasfont_alternate_tf, BinaryColor::On),
-                );
-                payload.add_message_drawable(style, &text);
+                payload.add_message_drawable(style, &layout_text(&text));
             }
             Content::Bitstring { bitstring } => {
                 let lines: Vec<_> = bitstring.trim().lines().collect();
@@ -307,6 +302,22 @@ fn generate_payload(args: &mut Args) -> Result<PayloadBuffer> {
     Ok(payload)
 }
 
+// Places text on the display with the CLI font. Accented capitals such as "É"
+// reach one row above the usual baseline, which panics in the payload buffer,
+// so such text is moved down until its top row is on the display.
+fn layout_text(text: &str) -> Text<'_, U8g2TextStyle<BinaryColor>> {
+    let mut text = Text::new(
+        text,
+        Point::new(0, 8),
+        U8g2TextStyle::new(u8g2_font_lucasfont_alternate_tf, BinaryColor::On),
+    );
+    let top = text.bounding_box().top_left.y;
+    if top < 0 {
+        text.position.y -= top;
+    }
+    text
+}
+
 // Rejects bitmaps whose rows would be drawn below the display, which panics in the payload buffer.
 fn check_bitmap_size(data: &[u8], width: u32, max_height: u32) -> Result<()> {
     let rows = data
@@ -341,7 +352,28 @@ fn write_payload(
 
 #[cfg(test)]
 mod tests {
-    use super::check_bitmap_size;
+    use badgemagic::protocol::{PayloadBuffer, Style};
+    use embedded_graphics::geometry::{Dimensions, Point};
+
+    use super::{check_bitmap_size, layout_text};
+
+    #[test]
+    fn text_with_accented_capitals_fits_the_display() {
+        for text in ["Émile", "ÀÁÂÃÅÈÉÊÌÍÎÑÒÓÔÕÙÚÛÝ", "Ýgj"] {
+            let text = layout_text(text);
+            let bounds = text.bounding_box();
+            assert_eq!(bounds.top_left.y, 0, "{:?}", text.text);
+            assert!(bounds.bottom_right().unwrap().y <= 10, "{:?}", text.text);
+
+            let mut payload = PayloadBuffer::new();
+            payload.add_message_drawable(Style::default(), &text);
+        }
+    }
+
+    #[test]
+    fn plain_text_keeps_its_baseline() {
+        assert_eq!(layout_text("Hello, jump!").position, Point::new(0, 8));
+    }
 
     #[test]
     fn bitmap_fitting_the_display_is_accepted() {
