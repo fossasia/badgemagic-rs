@@ -162,6 +162,8 @@ fn generate_payload(args: &mut Args) -> Result<PayloadBuffer> {
         }
     };
 
+    check_message_count(config.messages.len())?;
+
     let mut payload = PayloadBuffer::new();
     payload.set_brightness(config.brightness);
 
@@ -320,6 +322,16 @@ fn check_bitmap_size(data: &[u8], width: u32, max_height: u32) -> Result<()> {
     Ok(())
 }
 
+// Rejects configs with more messages than the badge can hold, which panics in the payload buffer.
+fn check_message_count(count: usize) -> Result<()> {
+    const MAX_MESSAGES: usize = 8;
+    anyhow::ensure!(
+        count <= MAX_MESSAGES,
+        "the badge holds at most {MAX_MESSAGES} messages, but the config has {count}"
+    );
+    Ok(())
+}
+
 fn write_payload(
     transport: &TransportProtocol,
     device_name: Option<&String>,
@@ -356,5 +368,35 @@ mod tests {
     fn bitmap_taller_than_the_display_is_rejected() {
         assert!(check_bitmap_size(&[0; 12], 8, 11).is_err());
         assert!(check_bitmap_size(&[0; 24], 9, 11).is_err());
+    }
+
+    fn payload_for_messages(count: usize) -> anyhow::Result<super::PayloadBuffer> {
+        let config = "[[message]]\ntext = \"Hi\"\n".repeat(count);
+        let path = std::env::temp_dir().join(format!(
+            "badgemagic-{}-{count}-messages.toml",
+            std::process::id()
+        ));
+        std::fs::write(&path, config).unwrap();
+        let mut args = super::Args {
+            format: None,
+            transport: super::TransportProtocol::Usb,
+            device_name: None,
+            list_devices: false,
+            config: Some(path.clone()),
+        };
+        let payload = super::generate_payload(&mut args);
+        std::fs::remove_file(path).unwrap();
+        payload
+    }
+
+    #[test]
+    fn eight_messages_are_accepted() {
+        assert!(payload_for_messages(8).is_ok());
+    }
+
+    #[test]
+    fn more_than_eight_messages_are_rejected() {
+        let err = payload_for_messages(9).err().expect("9 messages must fail");
+        assert!(err.to_string().contains("at most 8 messages"), "{err}");
     }
 }
