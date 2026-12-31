@@ -176,12 +176,7 @@ fn generate_payload(args: &mut Args) -> Result<PayloadBuffer> {
         style = style.speed(message.speed).mode(message.mode);
         match message.content {
             Content::Text { text } => {
-                let text = Text::new(
-                    &text,
-                    Point::new(0, 8),
-                    U8g2TextStyle::new(u8g2_font_lucasfont_alternate_tf, BinaryColor::On),
-                );
-                payload.add_message_drawable(style, &text);
+                add_text_message(&mut payload, style, &text);
             }
             Content::Bitstring { bitstring } => {
                 let lines: Vec<_> = bitstring.trim().lines().collect();
@@ -307,6 +302,22 @@ fn generate_payload(args: &mut Args) -> Result<PayloadBuffer> {
     Ok(payload)
 }
 
+// Draws a text message into the payload.
+//
+// The baseline sits at y = 9 rather than the glyph baseline's natural y = 8 so that the font's
+// full vertical extent fits the display. Accented capitals (É, Å, …) reach one row above the
+// baseline and descenders one row below it; together the glyphs span 11 rows, exactly the height
+// of the display. Drawing them with a baseline of 8 pushes the accents to y = -1, which panics in
+// the payload buffer.
+fn add_text_message(payload: &mut PayloadBuffer, style: Style, text: &str) {
+    let text = Text::new(
+        text,
+        Point::new(0, 9),
+        U8g2TextStyle::new(u8g2_font_lucasfont_alternate_tf, BinaryColor::On),
+    );
+    payload.add_message_drawable(style, &text);
+}
+
 // Rejects bitmaps whose rows would be drawn below the display, which panics in the payload buffer.
 fn check_bitmap_size(data: &[u8], width: u32, max_height: u32) -> Result<()> {
     let rows = data
@@ -341,7 +352,17 @@ fn write_payload(
 
 #[cfg(test)]
 mod tests {
-    use super::check_bitmap_size;
+    use super::{add_text_message, check_bitmap_size};
+    use badgemagic::protocol::{PayloadBuffer, Style};
+
+    #[test]
+    fn accented_capitals_do_not_panic() {
+        // These 20 Latin-1 capitals carry an accent that reaches one row above the baseline, and
+        // descenders reach one row below it. Drawing any of them must stay within the display.
+        let text = "À Á Â Ã Å È É Ê Ì Í Î Ñ Ò Ó Ô Õ Ù Ú Û Ý gjpqy";
+        let mut payload = PayloadBuffer::new();
+        add_text_message(&mut payload, Style::default(), text);
+    }
 
     #[test]
     fn bitmap_fitting_the_display_is_accepted() {
