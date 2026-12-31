@@ -362,6 +362,7 @@ mod tests {
         let text = "À Á Â Ã Å È É Ê Ì Í Î Ñ Ò Ó Ô Õ Ù Ú Û Ý gjpqy";
         let mut payload = PayloadBuffer::new();
         add_text_message(&mut payload, Style::default(), text);
+        assert_eq!(payload.num_messages(), 1);
     }
 
     #[test]
