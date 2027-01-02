@@ -107,10 +107,15 @@ fn write_raw(device: &HidDevice, data: &[u8]) -> Result<()> {
     {
         let mut total_written = 0;
 
-        while total_written < data.len() {
-            let new_data: &[u8] = &prepend_byte_and_offset(data, total_written);
-            let n = device.write(new_data).context("write payload")?;
-            total_written = total_written + n - 1;
+        for chunk in data.chunks(64) {
+            let report = to_report(chunk);
+            let n = device.write(&report).context("write payload")?;
+            anyhow::ensure!(
+                n == report.len(),
+                "short write: {n} of {} bytes",
+                report.len()
+            );
+            total_written += chunk.len();
         }
 
         written = total_written;
@@ -130,17 +135,29 @@ fn write_raw(device: &HidDevice, data: &[u8]) -> Result<()> {
     Ok(())
 }
 
-#[cfg(windows)]
-fn prepend_byte_and_offset(data: &[u8], offset: usize) -> [u8; 65] {
-    let mut result: [u8; 65] = [0u8; 65];
-    result[1] = 0x0;
-    if offset > data.len() {
-        return result;
+/// Build a HID report: report ID 0 followed by up to 64 bytes of data
+#[cfg(any(windows, test))]
+fn to_report(chunk: &[u8]) -> [u8; 65] {
+    let mut report = [0u8; 65];
+    report[1..=chunk.len()].copy_from_slice(chunk);
+    report
+}
+
+#[cfg(test)]
+mod test {
+    use super::to_report;
+
+    #[test]
+    fn full_chunk_follows_report_id() {
+        let report = to_report(&[0xab; 64]);
+        assert_eq!(report[0], 0);
+        assert_eq!(report[1..], [0xab; 64]);
     }
-    if data.len() - offset < 64 {
-        result[1..].copy_from_slice(&data[offset..]);
-    } else {
-        result[1..].copy_from_slice(&data[offset..offset + 64]);
+
+    #[test]
+    fn short_chunk_is_zero_padded() {
+        let report = to_report(&[1, 2, 3]);
+        assert_eq!(report[..4], [0, 1, 2, 3]);
+        assert!(report[4..].iter().all(|&byte| byte == 0));
     }
-    result
 }
