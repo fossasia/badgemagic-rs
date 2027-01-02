@@ -555,9 +555,10 @@ mod test {
 
     #[test]
     fn speed_to_u8_and_back() {
-        const VALID_SPEED_VALUES: Range<u8> = 1..8;
-        for i in u8::MIN..u8::MAX {
+        const VALID_SPEED_VALUES: Range<u8> = 0..8;
+        for i in u8::MIN..=u8::MAX {
             if let Ok(speed) = Speed::try_from(i) {
+                assert!(VALID_SPEED_VALUES.contains(&i));
                 assert_eq!(u8::from(speed), i);
             } else {
                 assert!(!VALID_SPEED_VALUES.contains(&i));
@@ -568,8 +569,9 @@ mod test {
     #[test]
     fn u8_to_brightness_and_back() {
         const VALID_BRIGHTNESS_VALUES: [u8; 4] = [0x00, 0x10, 0x20, 0x30];
-        for i in u8::MIN..u8::MAX {
+        for i in u8::MIN..=u8::MAX {
             if let Ok(brightness) = Brightness::try_from(i) {
+                assert!(VALID_BRIGHTNESS_VALUES.contains(&i));
                 assert_eq!(u8::from(brightness), i);
             } else {
                 assert!(!VALID_BRIGHTNESS_VALUES.contains(&i));
